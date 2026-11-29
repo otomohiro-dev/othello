@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>オセロ</title>
+    <style>
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, 50px);
+            grid-template-rows: repeat(8, 50px);
+            gap: 2px;
+            background: black;
+            width: fit-content;
+            border: 2px solid black;
+        }
+
+        .cell {
+            background: green;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .stone {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+        }
+
+        .black {
+            background: black;
+        }
+
+        .white {
+            background: white;
+        }
+
+        .hint {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.3);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="info"></div>
+    <button id="undo">1手戻す</button>
+    <button id="reset">リセット</button>
+    <div id="board"></div>
+    <script>
+        const board = document.getElementById("board");
+        const info = document.getElementById("info");
+
+        // 盤面データ　0=空き、1=黒、2=白
+        let data = [];
+        for (let y = 0; y < 8; y++) {
+            data.push([0, 0, 0, 0, 0, 0, 0, 0]);
+        }
+
+        // 初期配置
+        data[3][3] = 2;
+        data[3][4] = 1;
+        data[4][3] = 1;
+        data[4][4] = 2;
+
+        // データを見て盤面を描く
+        let turn = 1;
+        let message = "";
+        const history = [];
+        const directions = [
+            [-1, -1], [0, -1], [1, -1],
+            [-1, 0], [1, 0],
+            [-1, 1], [0, 1], [1, 1],
+        ]
+
+        function inBoard(x, y) {
+            return x >= 0 && x < 8 && y >= 0 && y < 8;
+        }
+
+        // color の側が、盤面のどこかに置けるか
+        function canPut(color) {
+            for (let y = 0; y < 8; y++) {
+                for (let x = 0; x < 8; x++) {
+                    if (data[y][x] === 0 && getFlips(x, y, color).length > 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function getFlips(x, y, color) {
+            let enemy = 1;
+            if (color === 1) {
+                enemy = 2;
+            }
+
+            const flips = [];
+
+            for (const d of directions) {
+                const dx = d[0];
+                const dy = d[1];
+                const line = [];
+                let nx = x + dx;
+                let ny = y + dy;
+
+                while (inBoard(nx, ny) && data[ny][nx] === enemy) {
+                    line.push([nx, ny]);
+                    nx += dx;
+                    ny += dy;
+                }
+
+                if (line.length > 0 && inBoard(nx, ny) && data[ny][nx] === color) {
+                    for (const p of line) {
+                        flips.push(p);
+                    }
+                }
+            }
+
+            return flips;
+        }
+
+        function draw() {
+            board.innerHTML = "";
+            for (let y = 0; y < 8; y++) {
+                for (let x = 0; x < 8; x++) {
+                    const cell = document.createElement("div");
+                    cell.className = "cell";
+
+                    if (data[y][x] === 1) {
+                        const stone = document.createElement("div");
+                        stone.className = "stone black";
+                        cell.appendChild(stone);
+                    } else if (data[y][x] === 2) {
+                        const stone = document.createElement("div");
+                        stone.className = "stone white";
+                        cell.appendChild(stone);
+                    } else if (data[y][x] === 0 && getFlips(x, y, turn).length > 0) {
+                        const hint = document.createElement("div");
+                        hint.className = "hint";
+                        cell.appendChild(hint);
+                    }
+                    cell.addEventListener("click", () => {
+                        put(x, y);
+                    });
+                    board.appendChild(cell);
+                }
+            }
+            // 石の数を数える
+            let black = 0;
+            let white = 0;
+            for (let y = 0; y < 8; y++) {
+                for (let x = 0; x < 8; x++) {
+                    if (data[y][x] === 1) {
+                        black++;
+                    } else if (data[y][x] === 2) {
+                        white++;
+                    }
+                }
+            }
+
+            // 手番の文字
+            let turnText = "黒";
+            if (turn === 2) {
+                turnText = "白";
+            }
+
+            if (!canPut(1) && !canPut(2)) {
+                // どちらも置けない＝終了
+                let result = "引き分け";
+                if (black > white) {
+                    result = "黒の勝ち";
+                } else if (white > black) {
+                    result = "白の勝ち";
+                }
+                info.textContent = "黒：" + black + "　白：" + white + "　終了：" + result;
+            } else {
+                info.textContent = "黒：" + black + "　白：" + white + "　手番：" + turnText + message;
+            }
+        }
+
+        function put(x, y) {
+            if (data[y][x] !== 0) {
+                return;
+            }
+
+            const flips = getFlips(x, y, turn);
+            if (flips.length === 0) {
+                return;
+            }
+            // 置く前の状態を記録する（やり直し用）
+            history.push({
+                data: data.map(row => row.slice()),
+                turn: turn,
+                message: message
+            });
+
+            // 石を置き、挟んだ石を裏返す
+            data[y][x] = turn;
+            for (const p of flips) {
+                data[p[1]][p[0]] = turn;
+            }
+
+            // 次の手番の候補
+            let next = 1;
+            if (turn === 1) {
+                next = 2;
+            }
+
+            message = "";
+            if (canPut(next)) {
+                // 相手が置けるなら交代
+                turn = next;
+            } else if (canPut(turn)) {
+                // 相手が置けないならパス。手番はそのまま
+                if (next === 1) {
+                    message = "　（黒はパス）";
+                } else {
+                    message = "　（白はパス）";
+                }
+            }
+
+            draw();
+        }
+        // 1手戻す
+        function undo() {
+            if (history.length === 0) {
+                return;
+            }
+            const last = history.pop();
+            data = last.data;
+            turn = last.turn;
+            message = last.message;
+            draw();
+        }
+
+        // 最初に戻す
+        function reset() {
+            if (history.length === 0) {
+                return;
+            }
+            const first = history[0];
+            data = first.data;
+            turn = first.turn;
+            message = first.message;
+            history.length = 0;
+            draw();
+        }
+
+        document.getElementById("undo").addEventListener("click", undo);
+        document.getElementById("reset").addEventListener("click", reset);
+        // 1手戻す
+        function undo() {
+            if (history.length === 0) {
+                return;
+            }
+            const last = history.pop();
+            data = last.data;
+            turn = last.turn;
+            message = last.message;
+            draw();
+        }
+
+        // 最初に戻す
+        function reset() {
+            if (history.length === 0) {
+                return;
+            }
+            const first = history[0];
+            data = first.data;
+            turn = first.turn;
+            message = first.message;
+            history.length = 0;
+            draw();
+        }
+
+        document.getElementById("undo").addEventListener("click", undo);
+        document.getElementById("reset").addEventListener("click", reset);
+        draw();
+    </script>
+</body>
+
+</html>
