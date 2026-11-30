@@ -252,33 +252,7 @@
 
         document.getElementById("undo").addEventListener("click", undo);
         document.getElementById("reset").addEventListener("click", reset);
-        // 1手戻す
-        function undo() {
-            if (history.length === 0) {
-                return;
-            }
-            const last = history.pop();
-            data = last.data;
-            turn = last.turn;
-            message = last.message;
-            draw();
-        }
 
-        // 最初に戻す
-        function reset() {
-            if (history.length === 0) {
-                return;
-            }
-            const first = history[0];
-            data = first.data;
-            turn = first.turn;
-            message = first.message;
-            history.length = 0;
-            draw();
-        }
-
-        document.getElementById("undo").addEventListener("click", undo);
-        document.getElementById("reset").addEventListener("click", reset);
         draw();
     </script>
 </body>
